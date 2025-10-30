@@ -1,0 +1,22 @@
+# Neovim
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+dist/
+build/
+
+# Logs
+*.log
+
+# Test coverage
+coverage/
+
+# Temporary files
+tmp/
+temp/
