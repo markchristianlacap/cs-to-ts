@@ -66,6 +66,11 @@ local function convert_type(cstype)
   local optional = cstype:find("?") and "?" or ""
   cstype = cstype:gsub("%?", "")
   
+  -- Check for special array types first (like byte[])
+  if cstype == "byte[]" then
+    return "Uint8Array", optional
+  end
+  
   -- Check for array syntax
   if cstype:match("%[%]$") then
     local arr_type = cstype:match("([%w_<>]+)%[%]")
