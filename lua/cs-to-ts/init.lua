@@ -46,7 +46,6 @@ local DEFAULT_TYPE_MAP = {
   Uri = "string",
   
   -- Special types
-  ["byte%[%]"] = "Uint8Array",
   object = "any",
   dynamic = "any",
   var = "any",
