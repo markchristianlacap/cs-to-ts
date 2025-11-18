@@ -30,21 +30,23 @@ local DEFAULT_TYPE_MAP = {
   float = "number",
   double = "number",
   decimal = "number",
-  
+
   -- Boolean
   bool = "boolean",
-  
+
   -- String and character types
   char = "string",
   string = "string",
-  
+
   -- Common .NET types
   Guid = "string",
   DateTime = "string",
+  DateOnly = "string",
+  TimeOnly = "string",
   DateTimeOffset = "string",
   TimeSpan = "string",
   Uri = "string",
-  
+
   -- Special types
   object = "any",
   dynamic = "any",
@@ -60,23 +62,23 @@ end
 -- Convert C# type to TypeScript type
 local function convert_type(cstype)
   local type_map = get_type_map()
-  
+
   -- Remove nullable marker and track it
   local optional = cstype:find("?") and "?" or ""
   cstype = cstype:gsub("%?", "")
-  
+
   -- Check for special array types first (like byte[])
   if cstype == "byte[]" then
     return "Uint8Array", optional
   end
-  
+
   -- Check for array syntax
   if cstype:match("%[%]$") then
     local arr_type = cstype:match("([%w_<>]+)%[%]")
     local base_type = convert_type(arr_type)
     return base_type .. "[]", optional
   end
-  
+
   -- Check for Dictionary<TKey, TValue>
   local key, val = cstype:match("Dictionary<([%w_]+),%s*([%w_]+)>")
   if key and val then
@@ -84,29 +86,29 @@ local function convert_type(cstype)
     local val_type = type_map[val] or val
     return "{ [key: " .. key_type .. "]: " .. val_type .. " }", optional
   end
-  
+
   -- Check for IEnumerable<T>, ICollection<T>, IList<T>, List<T>
   local inner = cstype:match("I?E?n?u?m?e?r?a?b?l?e?<?([%w_]+)>?")
-    or cstype:match("I?L?i?s?t?<?([%w_]+)>?")
-    or cstype:match("I?C?o?l?l?e?c?t?i?o?n?<?([%w_]+)>?")
+      or cstype:match("I?L?i?s?t?<?([%w_]+)>?")
+      or cstype:match("I?C?o?l?l?e?c?t?i?o?n?<?([%w_]+)>?")
   if inner and cstype:match("^I?[EC][onlu]") then
     local inner_type = type_map[inner] or inner
     return inner_type .. "[]", optional
   end
-  
+
   -- Check for generic List<T>
   inner = cstype:match("List<([%w_]+)>")
   if inner then
     local inner_type = type_map[inner] or inner
     return inner_type .. "[]", optional
   end
-  
+
   -- Check for Task<T> or other generic types (convert to inner type)
   inner = cstype:match("Task<([%w_]+)>")
   if inner then
     return convert_type(inner)
   end
-  
+
   -- Look up in type map or use as-is
   return type_map[cstype] or cstype, optional
 end
@@ -116,12 +118,12 @@ local function convert_property_name(name)
   if not config.camel_case_properties then
     return name
   end
-  
+
   -- Keep acronyms (2+ consecutive uppercase letters) as-is
   if name:match("^[A-Z][A-Z]") then
     return name
   end
-  
+
   -- Convert PascalCase to camelCase
   return name:sub(1, 1):lower() .. name:sub(2)
 end
@@ -135,7 +137,7 @@ local function convert_single_class(block)
   if not class_name then
     class_name = block:match("class%s+([%w_<>]+)")
   end
-  
+
   if not class_name then
     vim.notify("Could not parse class name from block", vim.log.levels.WARN)
     return nil
@@ -152,7 +154,7 @@ local function convert_single_class(block)
   for line in block:gmatch("[^\r\n]+") do
     -- Match property declarations (public Type Name { get; set; })
     local cstype, name = line:match("^%s*public%s+([%w_%[%]?<>,%s]+)%s+([%w_]+)%s*[%{;=]")
-    
+
     -- Also match simple field declarations
     if not cstype or not name then
       cstype, name = line:match("^%s*[%w%s]+%s+([%w_%[%]?<>,%s]+)%s+([%w_]+)%s*[;=]")
@@ -162,10 +164,10 @@ local function convert_single_class(block)
       -- Trim whitespace
       cstype = cstype:match("^%s*(.-)%s*$")
       name = name:match("^%s*(.-)%s*$")
-      
+
       -- Convert type
       local tstype, optional = convert_type(cstype)
-      
+
       -- Convert property name
       local ts_name = convert_property_name(name)
 
@@ -184,7 +186,7 @@ function M.cs_to_ts_all(csharp)
     vim.notify("No C# code provided", vim.log.levels.WARN)
     return ""
   end
-  
+
   local class_blocks = {}
   local in_class = false
   local brace_level = 0
@@ -204,7 +206,7 @@ function M.cs_to_ts_all(csharp)
 
     if in_class then
       table.insert(current_block, line)
-      
+
       -- Track brace levels
       local open = select(2, line:gsub("{", ""))
       local close = select(2, line:gsub("}", ""))
@@ -243,18 +245,18 @@ function M.convert()
   local csharp = table.concat(lines, "\n")
 
   local ts_output = M.cs_to_ts_all(csharp)
-  
+
   if ts_output == "" then
     return
   end
-  
+
   local ts_lines = vim.split(ts_output, "\n")
 
   -- Open new vertical split
   vim.cmd("vnew")
   vim.bo.filetype = "typescript"
   vim.api.nvim_buf_set_lines(0, 0, -1, false, ts_lines)
-  
+
   vim.notify("Converted " .. vim.fn.line("$") .. " lines to TypeScript", vim.log.levels.INFO)
 end
 
@@ -265,11 +267,11 @@ function M.copy_to_clipboard()
   local csharp = table.concat(lines, "\n")
 
   local result = M.cs_to_ts_all(csharp)
-  
+
   if result == "" then
     return
   end
-  
+
   vim.fn.setreg("+", result)
   vim.notify("Copied TypeScript interfaces to clipboard", vim.log.levels.INFO)
 end
@@ -282,7 +284,7 @@ end
 function M.setup(opts)
   -- Merge user config with defaults
   config = vim.tbl_deep_extend("force", config, opts or {})
-  
+
   -- Register user commands
   vim.api.nvim_create_user_command("CsToTs", M.convert, {
     desc = "Convert current C# file to TypeScript interface(s) in a new split",
